@@ -4,6 +4,8 @@
 
 Node.js 20 обслуживает HTTP-запросы. Prometheus каждые 5 секунд собирает метрики приложения, а Grafana показывает доступность, число запросов, расход памяти и частоту обращений к маршрутам.
 
+**[Отчёт со скриншотами и журналами проверок](docs/README.md)** · [Pull request](https://github.com/merk289/devops-final/pull/1) · [Запуски CI/CD](https://github.com/merk289/devops-final/actions)
+
 ## Запуск через Docker Compose
 
 Из каталога проекта выполните команды в Linux или Ubuntu под WSL 2 с Docker Engine и Compose v2 или новее.

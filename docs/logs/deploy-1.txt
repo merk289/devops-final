@@ -1,0 +1,52 @@
+PLAY [Deploy DevOps Final on localhost] ****************************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [localhost]
+
+TASK [Check Docker CLI] ********************************************************
+ok: [localhost]
+
+TASK [Check Docker Compose plugin] *********************************************
+ok: [localhost]
+
+TASK [Check Buildx for Compose builds] *****************************************
+ok: [localhost]
+
+TASK [Install missing Docker components on Ubuntu] *****************************
+skipping: [localhost]
+
+TASK [Start Docker and enable it at boot] **************************************
+ok: [localhost]
+
+TASK [Create deployment directories] *******************************************
+ok: [localhost] => (item=/opt/devops-final)
+ok: [localhost] => (item=/opt/devops-final/grafana)
+
+TASK [Copy Docker build context] ***********************************************
+ok: [localhost] => (item=Dockerfile)
+ok: [localhost] => (item=.dockerignore)
+ok: [localhost] => (item=package.json)
+ok: [localhost] => (item=package-lock.json)
+ok: [localhost] => (item=app.js)
+ok: [localhost] => (item=server.js)
+
+TASK [Copy Compose file and monitoring configuration] **************************
+ok: [localhost] => (item=docker-compose.yml)
+ok: [localhost] => (item=prometheus.yml)
+ok: [localhost] => (item=grafana/datasource.yml)
+changed: [localhost] => (item=grafana/home.json)
+
+TASK [Start stack and wait for containers] *************************************
+changed: [localhost]
+
+TASK [Verify application health and Grafana connection to Prometheus] **********
+ok: [localhost] => (item={'url': 'http://127.0.0.1:3002/health', 'expected': 'ok'})
+ok: [localhost] => (item={'url': 'http://127.0.0.1:3001/api/datasources/uid/prometheus/health', 'expected': 'OK'})
+
+TASK [Wait for Prometheus to scrape app successfully] **************************
+FAILED - RETRYING: [localhost]: Wait for Prometheus to scrape app successfully (30 retries left).
+FAILED - RETRYING: [localhost]: Wait for Prometheus to scrape app successfully (29 retries left).
+ok: [localhost]
+
+PLAY RECAP *********************************************************************
+localhost                  : ok=11   changed=2    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0
