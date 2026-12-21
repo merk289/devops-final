@@ -1,0 +1,109 @@
+---
+- name: Deploy DevOps Final on localhost
+  hosts: localhost
+  connection: local
+  become: true
+  vars:
+    deploy_dir: /opt/devops-final
+  tasks:
+    - name: Check Docker CLI
+      ansible.builtin.command: docker --version
+      register: docker_cli
+      changed_when: false
+      failed_when: false
+
+    - name: Check Docker Compose plugin
+      ansible.builtin.command: docker compose version
+      register: compose_cli
+      changed_when: false
+      failed_when: false
+
+    - name: Install missing Docker components on Ubuntu
+      ansible.builtin.apt:
+        name: >-
+          {{ (['docker.io'] if docker_cli.rc != 0 else []) +
+             (['docker-compose-v2'] if compose_cli.rc != 0 else []) }}
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      when: docker_cli.rc != 0 or compose_cli.rc != 0
+
+    - name: Start Docker and enable it at boot
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Create deployment directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ deploy_dir }}"
+        - "{{ deploy_dir }}/grafana"
+
+    - name: Copy Docker build context
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ deploy_dir }}/{{ item }}"
+        mode: "0644"
+      loop:
+        - Dockerfile
+        - .dockerignore
+        - package.json
+        - package-lock.json
+        - app.js
+        - server.js
+      register: app_files
+
+    - name: Copy Compose file and monitoring configuration
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ deploy_dir }}/{{ item }}"
+        mode: "0644"
+      loop:
+        - docker-compose.yml
+        - prometheus.yml
+        - grafana/datasource.yml
+        - grafana/home.json
+      register: config_files
+
+    - name: Start stack and wait for containers
+      ansible.builtin.command:
+        cmd: >-
+          docker compose up -d --wait --wait-timeout 120
+          {{ '--build' if app_files.changed else '' }}
+          {{ '--force-recreate' if config_files.changed else '' }}
+        chdir: "{{ deploy_dir }}"
+      environment:
+        COMPOSE_PROGRESS: plain
+        COMPOSE_ANSI: never
+      register: stack
+      changed_when: >-
+        (stack.stdout ~ stack.stderr) is search(' (Created|Recreated|Started|Removed|Built)\\b')
+
+    - name: Verify application health and Grafana connection to Prometheus
+      ansible.builtin.uri:
+        url: "{{ item.url }}"
+        return_content: true
+      register: probe
+      until: probe.status == 200 and probe.json.status == item.expected
+      retries: 30
+      delay: 2
+      loop:
+        - url: http://127.0.0.1:3002/health
+          expected: ok
+        - url: http://127.0.0.1:3001/api/datasources/uid/prometheus/health
+          expected: OK
+
+    - name: Wait for Prometheus to scrape app successfully
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9090/api/v1/targets
+      register: targets
+      until: >-
+        targets.status == 200 and
+        targets.json.data.activeTargets | selectattr('labels.job', 'equalto', 'app')
+        | selectattr('health', 'equalto', 'up') | list | length > 0
+      retries: 30
+      delay: 2
